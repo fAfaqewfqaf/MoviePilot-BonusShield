@@ -38,7 +38,7 @@ class BonusShield(_PluginBase):
     # 插件圖標
     plugin_icon = "https://raw.githubusercontent.com/fAfaqewfqaf/MoviePilot-BonusShield/main/icons/bonusshield.png"
     # 插件版本
-    plugin_version = "1.0.0"
+    plugin_version = "1.0.1"
     # 插件作者
     plugin_author = "fAfaqewfqaf"
     # 作者主頁
@@ -70,6 +70,21 @@ class BonusShield(_PluginBase):
 
         self._sync_exclude_words()
 
+    @staticmethod
+    def _normalize_words(raw: Any) -> List[str]:
+        if isinstance(raw, str):
+            items = raw.splitlines()
+        elif isinstance(raw, (list, tuple, set)):
+            items = [str(w) for w in raw]
+        else:
+            items = []
+        out: List[str] = []
+        for w in items:
+            w = w.strip()
+            if w and w not in out:
+                out.append(w)
+        return out
+
     def _collect_desired_patterns(self) -> Tuple[List[str], List[str]]:
         if not self._enabled:
             return [], []
@@ -98,7 +113,7 @@ class BonusShield(_PluginBase):
 
     def _sync_exclude_words(self) -> None:
         desired, invalid = self._collect_desired_patterns()
-        prev_managed = set(self.get_data("managed_patterns") or [])
+        prev_managed = set(self._normalize_words(self.get_data("managed_patterns")))
         owned_pool = prev_managed | _ALL_PRESET_PATTERNS
 
         try:
@@ -108,16 +123,11 @@ class BonusShield(_PluginBase):
             logger.warning(f"[特典整理屏蔽開關] 讀取 TransferExcludeWords 失敗，延後同步：{err}")
             return
 
-        current: List[str] = [str(w) for w in (current_raw or []) if w]
-        manual: List[str] = []
-        for item in current:
-            if item not in owned_pool and item not in manual:
-                manual.append(item)
+        current: List[str] = self._normalize_words(current_raw)
+        manual: List[str] = [item for item in current if item not in owned_pool]
+        owned_now: List[str] = [pat for pat in desired if pat not in manual]
 
-        updated: List[str] = list(manual)
-        for pat in desired:
-            if pat not in updated:
-                updated.append(pat)
+        updated: List[str] = manual + owned_now
 
         if updated != current:
             ok = config_oper.set(SystemConfigKey.TransferExcludeWords, updated)
@@ -126,7 +136,7 @@ class BonusShield(_PluginBase):
                 return
             logger.info(
                 f"[特典整理屏蔽開關] 已{'開啟' if self._enabled else '關閉'}屏蔽規則："
-                f"插件管理 {len(desired)} 條、手動保留 {len(manual)} 條、共 {len(updated)} 條。"
+                f"插件管理 {len(owned_now)} 條、手動保留 {len(manual)} 條、共 {len(updated)} 條。"
             )
         else:
             logger.debug(
@@ -134,7 +144,7 @@ class BonusShield(_PluginBase):
             )
 
         now_str = datetime.now(tz=pytz.timezone(settings.TZ)).strftime("%Y-%m-%d %H:%M:%S")
-        self.save_data("managed_patterns", desired)
+        self.save_data("managed_patterns", owned_now)
         self.save_data("invalid_patterns", invalid)
         self.save_data("last_sync", now_str)
 
@@ -232,7 +242,24 @@ class BonusShield(_PluginBase):
                                         },
                                     }
                                 ],
-                            }
+                            },
+                            {
+                                "component": "VCol",
+                                "props": {"cols": 12},
+                                "content": [
+                                    {
+                                        "component": "VAlert",
+                                        "props": {
+                                            "type": "warning",
+                                            "variant": "tonal",
+                                            "text": (
+                                                "卸載插件前請先關閉總開關並儲存；插件停機／重載時不會清除規則，"
+                                                "直接卸載會讓已寫入的屏蔽詞保留在「設定 → 整理 → 整理屏蔽詞」，需手動刪除。"
+                                            ),
+                                        },
+                                    }
+                                ],
+                            },
                         ],
                     },
                 ],
@@ -256,11 +283,9 @@ class BonusShield(_PluginBase):
         last_sync = str(self.get_data("last_sync") or "尚未同步")
 
         try:
-            current = [
-                str(w)
-                for w in (SystemConfigOper().get(SystemConfigKey.TransferExcludeWords) or [])
-                if w
-            ]
+            current = self._normalize_words(
+                SystemConfigOper().get(SystemConfigKey.TransferExcludeWords)
+            )
         except Exception:
             current = list(managed)
 
