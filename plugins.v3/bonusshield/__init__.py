@@ -20,6 +20,30 @@ _PRESET_RULES: List[Tuple[str, str, str, str]] = [
     ("block_pv", "屏蔽宣傳片 [PV]", r"\[PV\d*\][^/]*$", "例：[PV]、[PV01]"),
     ("block_cm", "屏蔽廣告片 [CM]", r"\[CM\d*\][^/]*$", "例：[CM]、[CM02]"),
     ("block_trailer", "屏蔽預告片 [Trailer]", r"\[Trailer[^\]]*\][^/]*$", "例：[Trailer]、[Trailer #01]"),
+    (
+        "block_sample",
+        "屏蔽樣片 [Sample]",
+        r"(?:/Samples?/|(?:^|/|[._\-\s])sample(?:[._\-\s]\d+)?\.[^/.]+$)",
+        "例：Sample/、Sample.mkv、-sample.mkv",
+    ),
+    (
+        "block_extras_dir",
+        "屏蔽特典資料夾 [Extras/Bonus]",
+        r"/(?:Extras?|Bonus|Interviews|Special[ ._-]?Disc|Featurettes?|Deleted[ ._-]?Scenes|Behind[ ._-]?The[ ._-]?Scenes)/",
+        "例：Extras/、Bonus/、Interviews/、Special Disc/",
+    ),
+    (
+        "block_ncop_nced_plain",
+        "屏蔽無括號片頭／片尾 [NCOP/NCED]",
+        r"(?<![A-Za-z])(?:NCOP|NCED)(?![A-Za-z])[^/]*$",
+        "例：NCOP #01.mkv、_NCOP＆NCED_08of14.mkv",
+    ),
+    (
+        "block_sp_prefix_trailer_pv",
+        "屏蔽 SP. 短片與無括號預告 [SP./Trailer/PV]",
+        r"(?:/SP\.[^/]+$|(?:^|/)Trailer(?:[._\-\s]\d+)?\.[A-Za-z0-9]{2,5}$|[._\-](?:Trailer|PV)(?:[._\-\s]\d+)?\.[A-Za-z0-9]{2,5}$|[._\-\s](?:Trailer|PV)[._\-\s](?:\d{3,4}p|4K|HDTV|BluRay|BDRIP|WEB)[^/]*$)",
+        "例：SP.Crominion.mkv、.Trailer.1080p.mp4、.PV.1080p.mkv（不誤擋 SP 正片）",
+    ),
 ]
 
 _ALL_PRESET_PATTERNS = {pattern for _, _, pattern, _ in _PRESET_RULES}
@@ -33,12 +57,13 @@ class BonusShield(_PluginBase):
     # 插件描述
     plugin_desc = (
         "一鍵開關 MoviePilot 整理屏蔽詞，自動排除 BDRip 特典、選單、Logo、"
-        "NCOP／NCED、PV、CM 與預告片，防止特典誤蓋正片並保留手動規則。"
+        "NCOP／NCED、PV、CM、預告片、Sample 樣片與 Extras／Bonus 特典資料夾，"
+        "內建 Fail-Safe 異常自動關停與回滾保護。"
     )
     # 插件圖標
     plugin_icon = "https://raw.githubusercontent.com/fAfaqewfqaf/MoviePilot-BonusShield/main/icons/bonusshield.png"
     # 插件版本
-    plugin_version = "1.0.1"
+    plugin_version = "1.0.2"
     # 插件作者
     plugin_author = "fAfaqewfqaf"
     # 作者主頁
@@ -59,7 +84,18 @@ class BonusShield(_PluginBase):
     _block_pv: bool = True
     _block_cm: bool = True
     _block_trailer: bool = True
+    _block_sample: bool = True
+    _block_extras_dir: bool = True
+    _block_ncop_nced_plain: bool = True
+    _block_sp_prefix_trailer_pv: bool = True
     _custom_patterns: str = ""
+
+    def _current_config(self) -> Dict[str, Any]:
+        cfg: Dict[str, Any] = {"enabled": self._enabled}
+        for key, _, _, _ in _PRESET_RULES:
+            cfg[key] = getattr(self, f"_{key}", True)
+        cfg["custom_patterns"] = self._custom_patterns
+        return cfg
 
     def init_plugin(self, config: Optional[dict] = None) -> None:
         if config is not None:
@@ -111,6 +147,32 @@ class BonusShield(_PluginBase):
 
         return desired, invalid
 
+    def _trigger_failsafe(
+        self,
+        reason: str,
+        config_oper: Optional[SystemConfigOper] = None,
+        rollback_words: Optional[List[str]] = None,
+    ) -> None:
+        logger.error(f"[特典整理屏蔽開關] {reason}，啟動 Fail-Safe 自動關閉開關。")
+        self._enabled = False
+        try:
+            self.update_config(self._current_config())
+        except Exception as err:
+            logger.error(f"[特典整理屏蔽開關] Fail-Safe 持久化開關狀態失敗：{err}")
+
+        if config_oper is not None and rollback_words is not None:
+            try:
+                config_oper.set(SystemConfigKey.TransferExcludeWords, rollback_words)
+                logger.info(
+                    f"[特典整理屏蔽開關] Fail-Safe 已嘗試回滾 TransferExcludeWords（{len(rollback_words)} 條）。"
+                )
+            except Exception as err:
+                logger.error(f"[特典整理屏蔽開關] Fail-Safe 回滾 TransferExcludeWords 失敗：{err}")
+
+        now_str = datetime.now(tz=pytz.timezone(settings.TZ)).strftime("%Y-%m-%d %H:%M:%S")
+        self.save_data("last_error", reason)
+        self.save_data("last_sync", now_str)
+
     def _sync_exclude_words(self) -> None:
         desired, invalid = self._collect_desired_patterns()
         prev_managed = set(self._normalize_words(self.get_data("managed_patterns")))
@@ -120,7 +182,10 @@ class BonusShield(_PluginBase):
             config_oper = SystemConfigOper()
             current_raw = config_oper.get(SystemConfigKey.TransferExcludeWords)
         except Exception as err:
-            logger.warning(f"[特典整理屏蔽開關] 讀取 TransferExcludeWords 失敗，延後同步：{err}")
+            if self._enabled:
+                self._trigger_failsafe(f"讀取 TransferExcludeWords 失敗：{err}")
+            else:
+                logger.warning(f"[特典整理屏蔽開關] 讀取 TransferExcludeWords 失敗，延後同步：{err}")
             return
 
         current: List[str] = self._normalize_words(current_raw)
@@ -130,10 +195,51 @@ class BonusShield(_PluginBase):
         updated: List[str] = manual + owned_now
 
         if updated != current:
-            ok = config_oper.set(SystemConfigKey.TransferExcludeWords, updated)
-            if ok is False:
-                logger.error("[特典整理屏蔽開關] 寫入 TransferExcludeWords 失敗。")
+            try:
+                ok = config_oper.set(SystemConfigKey.TransferExcludeWords, updated)
+            except Exception as err:
+                if self._enabled:
+                    self._trigger_failsafe(
+                        f"寫入 TransferExcludeWords 發生異常：{err}",
+                        config_oper=config_oper,
+                        rollback_words=current,
+                    )
+                else:
+                    logger.error(f"[特典整理屏蔽開關] 寫入 TransferExcludeWords 發生異常：{err}")
                 return
+
+            if ok is False:
+                if self._enabled:
+                    self._trigger_failsafe(
+                        "寫入 TransferExcludeWords 回傳失敗",
+                        config_oper=config_oper,
+                        rollback_words=current,
+                    )
+                else:
+                    logger.error("[特典整理屏蔽開關] 寫入 TransferExcludeWords 失敗。")
+                return
+
+            if self._enabled:
+                try:
+                    verify_words = self._normalize_words(
+                        config_oper.get(SystemConfigKey.TransferExcludeWords)
+                    )
+                except Exception as err:
+                    self._trigger_failsafe(
+                        f"寫入後回讀驗證失敗：{err}",
+                        config_oper=config_oper,
+                        rollback_words=current,
+                    )
+                    return
+
+                if verify_words != updated:
+                    self._trigger_failsafe(
+                        f"寫入後回讀驗證不符（預期 {len(updated)} 條，實得 {len(verify_words)} 條）",
+                        config_oper=config_oper,
+                        rollback_words=current,
+                    )
+                    return
+
             logger.info(
                 f"[特典整理屏蔽開關] 已{'開啟' if self._enabled else '關閉'}屏蔽規則："
                 f"插件管理 {len(owned_now)} 條、手動保留 {len(manual)} 條、共 {len(updated)} 條。"
@@ -146,6 +252,7 @@ class BonusShield(_PluginBase):
         now_str = datetime.now(tz=pytz.timezone(settings.TZ)).strftime("%Y-%m-%d %H:%M:%S")
         self.save_data("managed_patterns", owned_now)
         self.save_data("invalid_patterns", invalid)
+        self.save_data("last_error", "")
         self.save_data("last_sync", now_str)
 
     def get_state(self) -> bool:
@@ -266,20 +373,14 @@ class BonusShield(_PluginBase):
             }
         ], {
             "enabled": True,
-            "block_sp": True,
-            "block_menu": True,
-            "block_logo": True,
-            "block_ncop": True,
-            "block_nced": True,
-            "block_pv": True,
-            "block_cm": True,
-            "block_trailer": True,
+            **{key: True for key, _, _, _ in _PRESET_RULES},
             "custom_patterns": "",
         }
 
     def get_page(self) -> List[dict]:
         managed = [str(w) for w in (self.get_data("managed_patterns") or []) if w]
         invalid = [str(w) for w in (self.get_data("invalid_patterns") or []) if w]
+        last_error = str(self.get_data("last_error") or "")
         last_sync = str(self.get_data("last_sync") or "尚未同步")
 
         try:
@@ -305,9 +406,22 @@ class BonusShield(_PluginBase):
                 f"手動保留規則 {manual_count} 條 ｜ 上次同步：{last_sync}"
             )
 
-        content: List[dict] = [
-            {"component": "VAlert", "props": {"type": alert_type, "variant": "tonal", "text": status_text}},
-        ]
+        content: List[dict] = []
+        if last_error:
+            content.append(
+                {
+                    "component": "VAlert",
+                    "props": {
+                        "type": "error",
+                        "variant": "tonal",
+                        "class": "mb-2",
+                        "text": f"Fail-Safe 已觸發並自動關閉開關：{last_error}",
+                    },
+                }
+            )
+        content.append(
+            {"component": "VAlert", "props": {"type": alert_type, "variant": "tonal", "text": status_text}}
+        )
 
         if invalid:
             content.append(
