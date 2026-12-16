@@ -1,0 +1,15 @@
+{
+  "BonusShield": {
+    "name": "特典整理屏蔽開關",
+    "description": "一鍵開關 MoviePilot 整理屏蔽詞，自動排除 BDRip 特典、選單、Logo、NCOP／NCED、PV、CM 與預告片，防止特典誤蓋正片並保留手動規則。",
+    "labels": "整理,工具",
+    "version": "1.0.0",
+    "icon": "https://raw.githubusercontent.com/fAfaqewfqaf/MoviePilot-BonusShield/main/icons/bonusshield.png",
+    "author": "fAfaqewfqaf",
+    "level": 1,
+    "v3": true,
+    "history": {
+      "v1.0.0": "初始版本：支援一鍵開關 BDRip 特典／選單／Logo／NCOP／NCED／PV／CM／預告片整理屏蔽詞、各類別獨立開關、自訂額外正則規則與狀態檢視頁，不影響手動既有規則與原檔做種。"
+    }
+  }
+}

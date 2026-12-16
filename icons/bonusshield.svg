@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#14b8a6"/>
+      <stop offset="55%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+    <linearGradient id="innerGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#131c31" stop-opacity="0.96"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded dark slate background -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bgGrad)" stroke="#334155" stroke-width="2.5"/>
+
+  <!-- Subtle radial highlight -->
+  <circle cx="64" cy="56" r="46" fill="#0ea5e9" opacity="0.08"/>
+
+  <!-- Shield body -->
+  <path d="M64 17 L102 31 V61 C102 86.5 85.8 104.8 64 113 C42.2 104.8 26 86.5 26 61 V31 Z"
+        fill="url(#shieldGrad)"/>
+  <path d="M64 23 L96 34.8 V61 C96 82.8 82.2 98.4 64 105.6 C45.8 98.4 32 82.8 32 61 V34.8 Z"
+        fill="url(#innerGrad)"/>
+
+  <!-- Film frame motif inside shield -->
+  <rect x="42" y="39" width="44" height="30" rx="5" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2"/>
+  <rect x="46" y="43" width="5" height="4" rx="1" fill="#38bdf8" opacity="0.85"/>
+  <rect x="46" y="52" width="5" height="4" rx="1" fill="#38bdf8" opacity="0.85"/>
+  <rect x="46" y="61" width="5" height="4" rx="1" fill="#38bdf8" opacity="0.85"/>
+  <rect x="77" y="43" width="5" height="4" rx="1" fill="#38bdf8" opacity="0.85"/>
+  <rect x="77" y="52" width="5" height="4" rx="1" fill="#38bdf8" opacity="0.85"/>
+  <rect x="77" y="61" width="5" height="4" rx="1" fill="#38bdf8" opacity="0.85"/>
+
+  <!-- Diagonal filter slash across SP/bonus badge -->
+  <text x="64" y="58.5" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="800" fill="#94a3b8">SP</text>
+  <line x1="48" y1="64" x2="80" y2="44" stroke="#f43f5e" stroke-width="3.6" stroke-linecap="round"/>
+
+  <!-- Toggle ON pill at bottom of shield -->
+  <rect x="45" y="77" width="38" height="16" rx="8" fill="#14b8a6"/>
+  <circle cx="75" cy="85" r="5.8" fill="#f8fafc"/>
+</svg>
