@@ -3,11 +3,12 @@
     "name": "特典整理屏蔽開關",
     "description": "一鍵開關 MoviePilot 整理屏蔽詞，自動排除 BDRip 特典、選單、Logo、NCOP／NCED、PV、CM、預告片、Sample 樣片與 Extras／Bonus 特典資料夾，內建 Fail-Safe 異常自動關停與回滾保護。",
     "labels": "整理,工具",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "icon": "https://raw.githubusercontent.com/fAfaqewfqaf/MoviePilot-BonusShield/main/icons/bonusshield.png",
     "author": "fAfaqewfqaf",
     "level": 1,
     "history": {
+      "v1.0.3": "統一 Fail-Safe 錯誤通知格式：觸發自動關停與回滾時同步透過 MoviePilot 通知通道發送一次性告警，並避免重複觸發。",
       "v1.0.2": "新增 Sample 樣片、Extras／Bonus 特典資料夾、無括號 NCOP／NCED 及 SP. 短片／無括號 Trailer／PV 共 4 類安全開關，並加入寫入失敗與回讀驗證異常時自動關閉總開關與回滾的 Fail-Safe 保護機制。",
       "v1.0.1": "修復自訂規則與既有手動規則相同時可能被誤刪的問題、相容字串格式的整理屏蔽詞設定，並新增卸載前請先關閉開關的提示。",
       "v1.0.0": "初始版本：支援一鍵開關 BDRip 特典／選單／Logo／NCOP／NCED／PV／CM／預告片整理屏蔽詞、各類別獨立開關、自訂額外正則規則與狀態檢視頁，不影響手動既有規則與原檔做種。"

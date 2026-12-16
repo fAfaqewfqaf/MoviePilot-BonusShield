@@ -1,5 +1,6 @@
 from datetime import datetime
 import re
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 
 import pytz
@@ -8,7 +9,9 @@ from app.core.config import settings
 from app.db.systemconfig_oper import SystemConfigOper
 from app.log import logger
 from app.plugins import _PluginBase
-from app.schemas.types import SystemConfigKey
+from app.schemas.types import NotificationType, SystemConfigKey
+
+_FAILSAFE_LOCK = threading.Lock()
 
 
 _PRESET_RULES: List[Tuple[str, str, str, str]] = [
@@ -63,7 +66,7 @@ class BonusShield(_PluginBase):
     # 插件圖標
     plugin_icon = "https://raw.githubusercontent.com/fAfaqewfqaf/MoviePilot-BonusShield/main/icons/bonusshield.png"
     # 插件版本
-    plugin_version = "1.0.2"
+    plugin_version = "1.0.3"
     # 插件作者
     plugin_author = "fAfaqewfqaf"
     # 作者主頁
@@ -89,6 +92,7 @@ class BonusShield(_PluginBase):
     _block_ncop_nced_plain: bool = True
     _block_sp_prefix_trailer_pv: bool = True
     _custom_patterns: str = ""
+    _failsafe_tripped: bool = False
 
     def _current_config(self) -> Dict[str, Any]:
         cfg: Dict[str, Any] = {"enabled": self._enabled}
@@ -103,6 +107,9 @@ class BonusShield(_PluginBase):
             for key, _, _, _ in _PRESET_RULES:
                 setattr(self, f"_{key}", bool(config.get(key, True)))
             self._custom_patterns = str(config.get("custom_patterns") or "")
+
+        if self._enabled:
+            self._failsafe_tripped = False
 
         self._sync_exclude_words()
 
@@ -153,6 +160,11 @@ class BonusShield(_PluginBase):
         config_oper: Optional[SystemConfigOper] = None,
         rollback_words: Optional[List[str]] = None,
     ) -> None:
+        with _FAILSAFE_LOCK:
+            if self._failsafe_tripped:
+                return
+            self._failsafe_tripped = True
+
         logger.error(f"[特典整理屏蔽開關] {reason}，啟動 Fail-Safe 自動關閉開關。")
         self._enabled = False
         try:
@@ -170,8 +182,20 @@ class BonusShield(_PluginBase):
                 logger.error(f"[特典整理屏蔽開關] Fail-Safe 回滾 TransferExcludeWords 失敗：{err}")
 
         now_str = datetime.now(tz=pytz.timezone(settings.TZ)).strftime("%Y-%m-%d %H:%M:%S")
-        self.save_data("last_error", reason)
+        self.save_data("last_error", f"{now_str}｜{reason}")
         self.save_data("last_sync", now_str)
+        try:
+            self.post_message(
+                mtype=NotificationType.Plugin,
+                title=f"⚠️ {self.plugin_name} 已觸發 Fail-Safe 自動停用",
+                text=(
+                    f"原因：{reason}\n時間：{now_str}\n\n"
+                    "已自動還原受影響的修改並關閉插件，以保護 MoviePilot 本體正常運作。"
+                    "請檢查版本相容性後再手動重新啟用。"
+                ),
+            )
+        except Exception as err:
+            logger.warning(f"[特典整理屏蔽開關] Fail-Safe 通知推播失敗：{err}")
 
     def _sync_exclude_words(self) -> None:
         desired, invalid = self._collect_desired_patterns()
